@@ -1,0 +1,7 @@
+Its Hover • Copyright 2026 itshover • Apache License 2.0
+https://github.com/itshover/itshover/tree/cffa237b11252ca9897343e3a1a7cdb26d5032fc/icons
+Modified for DayPlan: the static SVG paths were converted to Android vectors,
+aligned to a shared stroke weight, with circles converted to arcs. Back mirrors
+right-chevron. Add enlarges the plus from alarm-clock-plus. Calendar adapts
+credit-card's outline and stripe into a calendar page with rings. The folded
+map adapts the alternating folds of stack-3. Camera also represents photos.

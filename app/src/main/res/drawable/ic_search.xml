@@ -1,0 +1,8 @@
+<!-- Modified Android vector based on Its Hover magnifier-icon (Apache-2.0). See assets/licenses. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.47"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="m21.393,18.565l7.021,7.021c.781.781.781,2.047,0,2.828h0c-.781.781-2.047.781-2.828,0l-7.021-7.021 M3,13a10,10 0,1 0,20,0a10,10 0,1 0,-20,0" />
+</vector>

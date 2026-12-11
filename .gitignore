@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+.idea/
+**/build/
+/dist/*
+!/dist/DayPlan.apk
+!/dist/DayPlan-demo.apk
+!/dist/SHA256SUMS
+local.properties
+*.iml
+.DS_Store
+*.jks
+*.keystore

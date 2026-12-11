@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's unbacked splash canvas is 288dp. Center the same 120dp mark as Compose. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/plan_loading_logo"
+    android:inset="29.16667%" />

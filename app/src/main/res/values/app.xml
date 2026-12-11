@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Планы</string>
+    <string name="load_failure">Не удалось прочитать планы</string>
+    <string name="save_failure">Изменения не сохранились. Проверьте свободное место и попробуйте ещё раз.</string>
+    <string name="retry">Повторить</string>
+    <string name="dismiss">Понятно</string>
+    <color name="window_background">#F8F8FA</color>
+    <style name="Theme.DayPlan" parent="Base.DayPlan" />
+    <style name="Base.DayPlan" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#FF494B</item>
+    </style>
+</resources>
