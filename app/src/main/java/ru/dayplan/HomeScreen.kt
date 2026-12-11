@@ -2,6 +2,7 @@ package ru.dayplan
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,12 +45,16 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,13 +65,14 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HomeScreen(
     date: LocalDate,
+    today: LocalDate,
+    activeEventId: String?,
     events: List<Event>,
     markedDays: Set<LocalDate>,
     onDate: (LocalDate) -> Unit,
     onAdd: () -> Unit,
     onOpen: (Event) -> Unit,
 ) {
-    val today = LocalDate.now()
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
     var mapOpen by rememberSaveable { mutableStateOf(false) }
     var focusedId by rememberSaveable(date) { mutableStateOf<String?>(null) }
@@ -130,6 +137,7 @@ fun HomeScreen(
                     ) { index, event ->
                         AgendaRow(
                             event = event,
+                            active = date == today && event.id == activeEventId && !event.completed,
                             first = index == 0,
                             last = index == events.lastIndex,
                             compact = narrow,
@@ -234,6 +242,7 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 @Composable
 private fun AgendaRow(
     event: Event,
+    active: Boolean,
     first: Boolean,
     last: Boolean,
     compact: Boolean,
@@ -245,31 +254,39 @@ private fun AgendaRow(
     val end = event.end?.format(timeFormat)
     val place = event.place?.label?.takeIf(String::isNotBlank)
     val photo = event.photos.firstOrNull()
-    val timeline = if (compact) Modifier else Modifier.drawWithCache {
-        val anchor = Offset(61.dp.toPx(), size.height / 2)
-        val gap = 9.dp.toPx()
-        val width = 1.dp.toPx()
-        val line = colors.outlineVariant
-        onDrawBehind {
-            if (!first) drawLine(line, Offset(anchor.x, 0f), anchor.copy(y = anchor.y - gap), width)
-            if (!last) drawLine(line, anchor.copy(y = anchor.y + gap), Offset(anchor.x, size.height), width)
-            drawCircle(colors.primary.copy(alpha = 0.15f), 6.dp.toPx(), anchor)
-            drawCircle(colors.primary, 3.25.dp.toPx(), anchor)
-        }
+    val timeColor = when {
+        active -> colors.primary
+        event.completed || compact -> colors.onSurfaceVariant
+        else -> colors.onSurface
     }
+    val timeWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+    val highlight = animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(320),
+        label = "Подсветка ближайшего события",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics {
+                if (event.completed) stateDescription = "Завершено"
+                else if (active) stateDescription = "Активное событие"
+            }
+            .timeline(first, last, compact, event.completed, colors) { highlight.value }
             .clickable(role = Role.Button, onClickLabel = "Открыть событие", onClick = onOpen)
-            .padding(start = 20.dp, end = 7.dp)
-            .then(timeline)
+            .padding(start = if (compact) 36.dp else 20.dp, end = 7.dp)
             .heightIn(min = 96.dp)
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!compact) {
             Column(Modifier.width(76.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(start, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+                Text(
+                    start,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = timeColor,
+                    fontWeight = timeWeight,
+                )
                 if (end != null) {
                     Text(end, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
@@ -280,7 +297,8 @@ private fun AgendaRow(
                 Text(
                     if (end == null) start else "$start – $end",
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.primary,
+                    color = timeColor,
+                    fontWeight = timeWeight,
                 )
             }
             Text(
@@ -324,6 +342,49 @@ private fun AgendaRow(
             }
         } else {
             Spacer(Modifier.width(16.dp))
+        }
+    }
+}
+
+private fun Modifier.timeline(
+    first: Boolean,
+    last: Boolean,
+    compact: Boolean,
+    completed: Boolean,
+    colors: ColorScheme,
+    highlight: () -> Float,
+) = drawWithCache {
+    val anchor = Offset((if (compact) 19.dp else 81.dp).toPx(), size.height / 2)
+    val gap = 9.dp.toPx()
+    val width = 1.dp.toPx()
+    val dark = colors.background.luminance() < 0.5f
+    val radius = minOf(size.height / 2, 70.dp.toPx())
+    val glow = Brush.radialGradient(
+        0f to Color(0xFFFF394A).copy(alpha = if (dark) 0.26f else 0.17f),
+        0.52f to Color(0xFFFF4757).copy(alpha = if (dark) 0.11f else 0.075f),
+        1f to Color(0x00FF4757),
+        center = anchor,
+        radius = radius,
+    )
+    onDrawBehind {
+        val intensity = highlight()
+        if (intensity > 0f) {
+            // Stretch the light along the row while keeping its origin at the timeline dot.
+            clipRect {
+                scale(scaleX = size.width * 0.68f / radius, scaleY = 1f, pivot = anchor) {
+                    drawCircle(glow, radius, anchor, alpha = intensity)
+                }
+            }
+        }
+        if (!first) drawLine(colors.outlineVariant, Offset(anchor.x, 0f), anchor.copy(y = anchor.y - gap), width)
+        if (!last) drawLine(colors.outlineVariant, anchor.copy(y = anchor.y + gap), Offset(anchor.x, size.height), width)
+        if (completed) {
+            if (dark) drawCircle(colors.outline, 4.75.dp.toPx(), anchor)
+            drawCircle(Color.Black, 3.75.dp.toPx(), anchor)
+        } else {
+            val halo = colors.primary.copy(alpha = 0.15f + 0.14f * intensity)
+            drawCircle(halo, (6f + 2f * intensity).dp.toPx(), anchor)
+            drawCircle(colors.primary, (3.25f + intensity).dp.toPx(), anchor)
         }
     }
 }

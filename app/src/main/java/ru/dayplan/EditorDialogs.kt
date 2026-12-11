@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -17,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,34 +60,61 @@ internal fun EditorTimePicker(
 
 @Composable
 internal fun EditorLinkDialog(
-    initial: String,
+    initial: EventLink?,
     onCancel: () -> Unit,
-    onConfirm: (String) -> Unit,
+    onConfirm: (EventLink) -> Unit,
 ) {
-    var value by rememberSaveable(initial) { mutableStateOf(initial) }
-    var showError by rememberSaveable { mutableStateOf(false) }
+    var address by rememberSaveable(initial) { mutableStateOf(initial?.url.orEmpty()) }
+    var title by rememberSaveable(initial) { mutableStateOf(initial?.title.orEmpty()) }
+    var showError by rememberSaveable(initial) { mutableStateOf(false) }
+
+    fun submit() {
+        val url = normalizedWebUrl(address)
+        if (url == null) showError = true else onConfirm(EventLink(url, title.trim()))
+    }
+
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Ссылка") },
+        title = { Text(if (initial == null) "Новая ссылка" else "Изменить ссылку") },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it; showError = false },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("https://…") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                singleLine = true,
-                isError = showError,
-                supportingText = if (showError) ({ Text("Введите адрес сайта") }) else null,
-                shape = RoundedCornerShape(16.dp),
-            )
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it; showError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Адрес ссылки") },
+                    placeholder = { Text("https://…") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    singleLine = true,
+                    isError = showError,
+                    supportingText = if (showError) ({ Text("Введите адрес сайта") }) else null,
+                    shape = RoundedCornerShape(16.dp),
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Название (необязательно)", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text("Билеты") },
+                    trailingIcon = if (title.isNotEmpty()) ({
+                        IconButton(onClick = { title = "" }) {
+                            PlanIcon("close", "Очистить название", Modifier.size(18.dp))
+                        }
+                    }) else null,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                )
+            }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                val link = normalizedWebUrl(value)
-                if (link == null) showError = true else onConfirm(link)
-            }) { Text("Готово") }
-        },
+        confirmButton = { TextButton(onClick = { submit() }) { Text("Готово") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } },
     )
 }

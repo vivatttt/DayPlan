@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -128,7 +130,7 @@ fun EditorScreen(
             )
         }
         EditPanel.Link -> EditorLinkDialog(
-            initial = draft.links.getOrNull(linkIndex).orEmpty(),
+            initial = draft.links.getOrNull(linkIndex),
             onCancel = { panel = null },
             onConfirm = { link ->
                 val links = draft.links.toMutableList()
@@ -170,6 +172,7 @@ private fun EditorContent(
                 onValueChange = { onChange(draft.copy(title = it)) },
                 hint = "Название события",
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                 singleLine = true,
             )
             if (titleError) Text("Введите название", color = colors.error)
@@ -190,33 +193,68 @@ private fun EditorContent(
             }
             Spacer(Modifier.height(22.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(colors.surfaceContainer)) {
-                EditorRow("pin", draft.place?.displayName ?: "Добавить место", onLocation) {
-                    if (draft.place != null) {
-                        RemoveAction("Убрать место") { onChange(draft.copy(place = null)) }
-                    }
+                EditorRow(
+                    icon = "pin",
+                    onClick = onLocation,
+                    end = {
+                        if (draft.place != null) {
+                            RemoveAction("Убрать место") { onChange(draft.copy(place = null)) }
+                        }
+                    },
+                ) {
+                    Text(draft.place?.displayName ?: "Добавить место", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 EditorDivider()
-                EditorRow("photo", "Добавить фото", onPhotos)
+                EditorRow("photo", onPhotos) { Text("Добавить фото") }
                 if (draft.photos.isNotEmpty()) {
                     EditorPhotos(draft.photos) { photo -> onChange(draft.copy(photos = draft.photos - photo)) }
                 }
                 EditorDivider()
                 draft.links.forEachIndexed { index, link ->
-                    EditorRow("link", link, { onLink(index) }) {
-                        RemoveAction("Убрать ссылку") { onChange(draft.copy(links = draft.links - link)) }
-                    }
+                    EditorRow(
+                        icon = "link",
+                        onClick = { onLink(index) },
+                        end = {
+                            RemoveAction("Убрать ссылку") {
+                                onChange(draft.copy(links = draft.links.filterIndexed { i, _ -> i != index }))
+                            }
+                        },
+                    ) { EventLinkText(link) }
+                    EditorDivider()
                 }
-                EditorRow("link", "Добавить ссылку", { onLink(-1) })
+                EditorRow("link", { onLink(-1) }) { Text("Добавить ссылку") }
             }
-            Spacer(Modifier.height(24.dp))
-            EditorText(
-                value = draft.notes,
-                onValueChange = { onChange(draft.copy(notes = it)) },
-                hint = "Заметки",
-                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp),
-                modifier = Modifier.heightIn(min = 128.dp),
-            )
+            Spacer(Modifier.height(20.dp))
+            NotesSection(
+                Modifier.clip(RoundedCornerShape(23.dp)).background(colors.surfaceContainer)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                EditorText(
+                    value = draft.notes,
+                    onValueChange = { onChange(draft.copy(notes = it)) },
+                    hint = "Добавить заметку",
+                    label = "Заметки",
+                    style = LocalTextStyle.current,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
         }
+    }
+}
+
+@Composable
+internal fun NotesSection(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            "Заметки",
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp), content)
     }
 }
 
@@ -228,13 +266,13 @@ private fun EditorText(
     style: TextStyle,
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
+    label: String = hint,
 ) {
     val colors = MaterialTheme.colorScheme
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = hint }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
         textStyle = style.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
         singleLine = singleLine,
@@ -294,19 +332,19 @@ private fun TimeCell(label: String, time: LocalTime?, onClick: () -> Unit, modif
 @Composable
 private fun EditorRow(
     icon: String,
-    text: String,
     onClick: () -> Unit,
     end: @Composable () -> Unit = {},
+    label: @Composable () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).clickable(onClick = onClick).heightIn(min = 60.dp)
+            Modifier.weight(1f).clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlanIcon(icon, null, Modifier.size(21.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            ProvideTextStyle(MaterialTheme.typography.bodyLarge, label)
         }
         end()
     }

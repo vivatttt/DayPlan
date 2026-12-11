@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,6 +61,7 @@ private fun DayPlan(model: PlanViewModel) {
     val stack = rememberNavBackStack(Home)
     val state by model.state.collectAsStateWithLifecycle()
     val write by model.writeStatus.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshTime() }
 
     fun back() {
         if (stack.size > 1 && write != WriteStatus.Saving) stack.removeAt(stack.lastIndex)
@@ -66,10 +69,12 @@ private fun DayPlan(model: PlanViewModel) {
 
     LaunchedEffect(write) {
         when (write) {
-            WriteStatus.Saved, WriteStatus.Deleted -> {
-                if (write == WriteStatus.Saved && stack.last() is Editor ||
-                    write == WriteStatus.Deleted && stack.last() is Details
-                ) back()
+            WriteStatus.Saved -> {
+                if (stack.last() is Editor) back()
+                model.acknowledge(write)
+            }
+            WriteStatus.Deleted, WriteStatus.Completed -> {
+                if (stack.last() is Details) back()
                 model.acknowledge(write)
             }
             WriteStatus.Failed, WriteStatus.Idle, WriteStatus.Saving -> Unit
@@ -91,6 +96,8 @@ private fun DayPlan(model: PlanViewModel) {
                 entry<Home> {
                     HomeScreen(
                         date = plan.date,
+                        today = plan.today,
+                        activeEventId = plan.activeEventId,
                         events = plan.dayEvents,
                         markedDays = plan.markedDays,
                         onDate = model::selectDay,
@@ -106,8 +113,13 @@ private fun DayPlan(model: PlanViewModel) {
                         DetailScreen(
                             event = event,
                             onBack = { if (stack.last() == route) back() },
-                            onEdit = { if (stack.last() == route) stack.add(Editor(route.id)) },
+                            onEdit = {
+                                if (stack.last() == route && write == WriteStatus.Idle) stack.add(Editor(route.id))
+                            },
                             onDelete = { model.delete(route.id) },
+                            onComplete = if (event.id == plan.activeEventId) {
+                                { if (stack.last() == route) model.complete(event.id) }
+                            } else null,
                         )
                     }
                 }

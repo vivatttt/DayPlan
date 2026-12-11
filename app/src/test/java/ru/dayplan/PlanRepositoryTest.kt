@@ -9,7 +9,9 @@ import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -24,15 +26,35 @@ class PlanRepositoryTest {
         end = LocalTime.of(12, 0),
         notes = "Вход со стороны площади\nБилет в телефоне",
         place = Place(59.9398, 30.3146, "Дворцовая площадь"),
-        links = listOf("https://www.hermitagemuseum.org/"),
+        links = listOf(EventLink("https://www.hermitagemuseum.org/", "Сайт Эрмитажа")),
         photos = listOf("content://picker/images/1", "content://picker/images/2"),
     )
 
     @Test fun allFieldsRoundTripWithoutShiftingLocalDateOrTime() = runTest {
-        val file = PlanFile(true, listOf(visit, Event("b", date, "Прогулка", LocalTime.MIDNIGHT)))
+        val file = PlanFile(true, listOf(visit.copy(completed = true), Event("b", date, "Прогулка", LocalTime.MIDNIGHT)))
         val output = ByteArrayOutputStream()
         PlanSerializer.writeTo(file, output)
         assertEquals(file, PlanSerializer.readFrom(output.toByteArray().inputStream()))
+    }
+
+    @Test fun legacyStringsAndNamedLinksSurviveBothStorageAndDraftRestoration() = runTest {
+        val draft = """
+            {"id":"old","date":"2028-02-29","title":"Выставка","start":"09:00",
+             "links":["https://example.org/ticket?seat=7",{"url":"https://example.org/info","title":"Схема входа"}]}
+        """.trimIndent()
+        val expected = listOf(
+            EventLink("https://example.org/ticket?seat=7"),
+            EventLink("https://example.org/info", "Схема входа"),
+        )
+        val restored = Json.decodeFromString<Event>(draft)
+        assertEquals(expected, restored.links)
+        assertFalse(restored.completed)
+        val stored = """{"initialized":true,"events":[$draft]}"""
+        val file = PlanSerializer.readFrom(stored.byteInputStream())
+        assertEquals(restored, file.events.single())
+        val output = ByteArrayOutputStream()
+        PlanSerializer.writeTo(file, output)
+        assertEquals(expected, PlanSerializer.readFrom(output.toByteArray().inputStream()).events.single().links)
     }
 
     @Test fun damagedFileIsReportedRatherThanOverwritten() = runTest {
@@ -61,9 +83,23 @@ class PlanRepositoryTest {
         repository.save(other)
         val edited = visit.copy(title = "Музей", start = LocalTime.of(10, 0), notes = "")
         repository.save(edited)
-        assertEquals(listOf(other, edited), repository.events.first())
+        assertEquals(listOf(edited, other), repository.events.first())
         repository.delete(visit.id)
         assertEquals(listOf(other), repository.events.first())
+    }
+
+    @Test fun completionRechecksTheActiveIdAndPersistsAcrossEditsAndRestarts() = runTest {
+        val store = MemoryStore()
+        val other = visit.copy(id = "b")
+        val repository = PlanRepository(store) { listOf(visit, other) }
+        val now = date.atTime(10, 35)
+        assertFalse(repository.complete(other.id) { now })
+        assertTrue(repository.complete(visit.id) { now })
+        assertFalse(repository.complete(visit.id) { now })
+        repository.save(visit.copy(title = "Новое название"))
+        val restored = PlanRepository(store) { error("Unexpected initialization") }.events.first()
+        assertEquals(listOf(visit.copy(title = "Новое название", completed = true), other), restored)
+        assertEquals(other.id, DaySchedule(date, restored).activeEventId(now))
     }
 
     @Test fun firstWriteCannotBeOverwrittenByALateSubscriber() = runTest {
@@ -77,10 +113,10 @@ class PlanRepositoryTest {
         val tomorrow = date.plusDays(1)
         val early = visit.copy(id = "early", start = LocalTime.MIDNIGHT)
         val late = visit.copy(id = "late", start = LocalTime.of(23, 59), end = null)
-        val state = PlanState.Ready(date, listOf(late, visit.copy(date = tomorrow), early))
+        val state = PlanState.Ready(date, listOf(late, visit.copy(date = tomorrow), early), date.atStartOfDay())
         assertEquals(listOf(early, late), state.dayEvents)
         assertEquals(setOf(date, tomorrow), state.markedDays)
-        assertTrue(PlanState.Ready(tomorrow, listOf(early)).dayEvents.isEmpty())
+        assertTrue(PlanState.Ready(tomorrow, listOf(early), date.atStartOfDay()).dayEvents.isEmpty())
     }
 }
 

@@ -21,7 +21,7 @@ fun sampleEvents(today: LocalDate): List<Event> = listOf(
         end = LocalTime.of(13, 30),
         notes = "Встречаемся у стеклянной пирамиды за 15 минут до входа.",
         place = Place(48.86061, 2.33584, "Cour Napoléon"),
-        links = listOf("https://www.louvre.fr/en/visit"),
+        links = listOf(EventLink("https://www.louvre.fr/en/visit", "Билеты и часы работы Лувра")),
         photos = listOf("file:///android_asset/louvre.jpg"),
     ),
     Event(
@@ -46,7 +46,7 @@ fun sampleEvents(today: LocalDate): List<Event> = listOf(
         title = "Эйфелева башня",
         start = LocalTime.of(19, 0),
         place = Place(48.85830, 2.29448, "5 Av. Anatole France"),
-        links = listOf("https://www.toureiffel.paris/en"),
+        links = listOf(EventLink("https://www.toureiffel.paris/en", "Сайт Эйфелевой башни")),
         photos = listOf("file:///android_asset/tower.jpg"),
     ),
 )

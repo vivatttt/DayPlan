@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -22,6 +23,62 @@ import org.junit.Test
 class PlanViewModelTest {
     @Before fun setup() = Dispatchers.setMain(StandardTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun minuteBoundaryResumeAndMidnightRecomputeActivityWithoutMovingTheSelectedDay() = runTest {
+        val day = LocalDate.of(2026, 12, 31)
+        var now = day.atTime(9, 0, 59, 500_000_000)
+        val early = Event("early", day, "Кофе", LocalTime.of(9, 0))
+        val late = Event("late", day, "Обед", LocalTime.of(12, 0))
+        val model = PlanViewModel(PlanRepository(MemoryStore()) { listOf(early, late) }, SavedStateHandle()) { now }
+        backgroundScope.launch { model.state.collect() }
+        fun ready() = model.state.value as PlanState.Ready
+        runCurrent()
+        assertEquals(early.id, ready().activeEventId)
+        now = day.atTime(9, 1)
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(late.id, ready().activeEventId)
+
+        now = day.atTime(23, 59, 59)
+        model.refreshTime()
+        runCurrent()
+        assertEquals(late.id, ready().activeEventId)
+        now = day.plusDays(1).atStartOfDay()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(day, ready().date)
+        assertEquals(day.plusDays(1), ready().today)
+        assertNull(ready().activeEventId)
+    }
+
+    @Test fun aStaleTapAndAStorageFailureCannotReportSuccessOrFinishTheWrongVisit() = runTest {
+        val day = LocalDate.of(2027, 1, 2)
+        var now = day.atTime(9, 0)
+        val early = Event("early", day, "Кофе", LocalTime.of(9, 0))
+        val late = Event("late", day, "Обед", LocalTime.of(12, 0))
+        val store = MemoryStore()
+        val model = PlanViewModel(PlanRepository(store) { listOf(early, late) }, SavedStateHandle()) { now }
+        backgroundScope.launch { model.state.collect() }
+        runCurrent()
+        now = day.atTime(9, 1)
+        model.complete(early.id)
+        runCurrent()
+        assertEquals(WriteStatus.Idle, model.writeStatus.value)
+        assertEquals(listOf(early, late), store.data.value.events)
+        store.failWrites = true
+        model.complete(late.id)
+        runCurrent()
+        assertEquals(WriteStatus.Failed, model.writeStatus.value)
+        assertEquals(listOf(early, late), store.data.value.events)
+        model.acknowledge(WriteStatus.Failed)
+        store.failWrites = false
+        model.complete(late.id)
+        model.complete(late.id)
+        runCurrent()
+        assertEquals(WriteStatus.Completed, model.writeStatus.value)
+        assertEquals(listOf(early, late.copy(completed = true)), store.data.value.events)
+        assertNull((model.state.value as PlanState.Ready).activeEventId)
+    }
 
     @Test fun failedSaveCanBeRetriedWithoutLosingTheOriginal() = runTest {
         val day = LocalDate.of(2027, 1, 1)

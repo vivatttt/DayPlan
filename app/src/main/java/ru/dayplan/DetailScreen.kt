@@ -3,7 +3,6 @@ package ru.dayplan
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,12 +23,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 
 @Composable
@@ -38,6 +39,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onComplete: (() -> Unit)? = null,
 ) {
     var confirmDelete by rememberSaveable(event.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -45,22 +47,12 @@ fun DetailScreen(
         Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding().wrapContentWidth()
             .widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 20.dp),
     ) {
-        EventToolbar(onBack = onBack) {
-            GlassBar {
-                IconButton(onClick = { confirmDelete = true }) {
-                    PlanIcon("trash", "Удалить событие", Modifier.size(20.dp))
-                }
-                VerticalDivider(Modifier.height(20.dp), color = colors.outlineVariant)
-                Row(
-                    Modifier.clickable(onClick = onEdit).heightIn(min = 48.dp).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    PlanIcon("edit", null, Modifier.size(18.dp))
-                    Text("Изменить", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
+        DetailToolbar(
+            onBack = onBack,
+            onEdit = onEdit,
+            onDelete = { confirmDelete = true },
+            onComplete = onComplete,
+        )
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 26.dp)) {
             if (event.photos.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -88,15 +80,9 @@ fun DetailScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            if (event.notes.isNotBlank()) {
-                Spacer(Modifier.height(22.dp))
-                SelectionContainer {
-                    Text(event.notes, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp))
-                }
-            }
-            if (event.links.isNotEmpty()) {
-                Spacer(Modifier.height(24.dp))
-                DetailLinks(event.links)
+            if (event.notes.isNotBlank() || event.links.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                NotesAndLinks(event.notes, event.links)
             }
             event.place?.let { place ->
                 Spacer(Modifier.height(28.dp))
@@ -131,6 +117,50 @@ fun DetailScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )
+    }
+}
+
+@Composable
+private fun DetailToolbar(
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onComplete: (() -> Unit)?,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 308.dp || LocalDensity.current.fontScale > 1.15f
+        Column(horizontalAlignment = Alignment.End) {
+            EventToolbar(onBack = onBack) {
+                GlassBar {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                        PlanIcon("trash", "Удалить событие", Modifier.size(20.dp))
+                    }
+                    VerticalDivider(Modifier.height(20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                        PlanIcon("edit", "Изменить", Modifier.size(20.dp))
+                    }
+                }
+                if (onComplete != null && !compact) {
+                    Spacer(Modifier.width(10.dp))
+                    CompleteButton(onComplete)
+                }
+            }
+            if (onComplete != null && compact) CompleteButton(onComplete)
+        }
+    }
+}
+
+@Composable
+private fun CompleteButton(onComplete: () -> Unit) {
+    Button(
+        onClick = onComplete,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp),
+        shape = CircleShape,
+    ) {
+        PlanIcon("check", null, Modifier.size(19.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Завершить", style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -181,27 +211,62 @@ private fun DetailPhotos(photos: List<String>) {
 }
 
 @Composable
-private fun DetailLinks(links: List<String>) {
+private fun NotesAndLinks(notes: String, links: List<EventLink>) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainer)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(colors.surfaceContainer)) {
+        if (notes.isNotBlank()) {
+            NotesSection(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                SelectionContainer { Text(notes) }
+            }
+            if (links.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+            }
+        }
         links.forEachIndexed { index, link ->
-            if (index > 0) HorizontalDivider(Modifier.padding(start = 50.dp), color = colors.outlineVariant)
+            if (index > 0) HorizontalDivider(Modifier.padding(start = 48.dp), color = colors.outlineVariant)
             Row(
-                Modifier.fillMaxWidth().clickable { openWebLink(context, link) }.padding(horizontal = 16.dp, vertical = 17.dp),
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = "Открыть в браузере") {
+                        openWebLink(context, link.url)
+                    }
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 PlanIcon("link", null, Modifier.size(20.dp), colors.onSurfaceVariant)
-                Text(
-                    link.substringAfter("://").removePrefix("www.").trimEnd('/'),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                PlanIcon("external", "Открыть в браузере", Modifier.size(18.dp), colors.onSurfaceVariant)
+                EventLinkText(link, Modifier.weight(1f))
+                PlanIcon("external", null, Modifier.size(18.dp), colors.onSurfaceVariant)
             }
+        }
+    }
+}
+
+@Composable
+internal fun EventLinkText(link: EventLink, modifier: Modifier = Modifier) {
+    val address = remember(link.url) {
+        link.url.trim().substringAfter("://").removePrefix("www.").trimEnd('/')
+    }
+    val named = link.title.isNotBlank()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = if (named) link.title else address,
+            style = if (named) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+            maxLines = if (named) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (named) {
+            val domain = remember(link.url) {
+                (normalizedWebUrl(link.url) ?: link.url).toUri().host?.removePrefix("www.")
+            }
+            Text(
+                text = domain ?: address,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -212,7 +277,7 @@ internal fun openWebLink(context: Context, link: String) {
         false
     } else {
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
             true
         } catch (_: ActivityNotFoundException) {
             false
