@@ -88,18 +88,19 @@ class PlanRepositoryTest {
         assertEquals(listOf(other), repository.events.first())
     }
 
-    @Test fun completionRechecksTheActiveIdAndPersistsAcrossEditsAndRestarts() = runTest {
+    @Test fun completionTargetsOnlyTheRequestedIdAndSurvivesEditsAndRestarts() = runTest {
         val store = MemoryStore()
         val other = visit.copy(id = "b")
         val repository = PlanRepository(store) { listOf(visit, other) }
         val now = date.atTime(10, 35)
-        assertFalse(repository.complete(other.id) { now })
-        assertTrue(repository.complete(visit.id) { now })
-        assertFalse(repository.complete(visit.id) { now })
-        repository.save(visit.copy(title = "Новое название"))
+        assertTrue(repository.complete(other.id))
+        assertFalse(repository.complete(other.id))
+        assertFalse(repository.complete("missing"))
+        assertEquals(listOf(visit, other.copy(completed = true)), store.data.value.events)
+        repository.save(other.copy(title = "Новое название"))
         val restored = PlanRepository(store) { error("Unexpected initialization") }.events.first()
-        assertEquals(listOf(visit.copy(title = "Новое название", completed = true), other), restored)
-        assertEquals(other.id, DaySchedule(date, restored).activeEventId(now))
+        assertEquals(listOf(visit, other.copy(title = "Новое название", completed = true)), restored)
+        assertEquals(visit.id, DaySchedule(date, restored).activeEventId(now))
     }
 
     @Test fun firstWriteCannotBeOverwrittenByALateSubscriber() = runTest {

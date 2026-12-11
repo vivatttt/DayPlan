@@ -88,7 +88,7 @@ internal class PlanViewModel(
     }
 
     fun complete(id: String) = write {
-        val completed = repository.complete(id, now)
+        val completed = repository.complete(id)
         refreshTime()
         if (completed) WriteStatus.Completed else WriteStatus.Idle
     }

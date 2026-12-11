@@ -117,7 +117,7 @@ private fun DayPlan(model: PlanViewModel) {
                                 if (stack.last() == route && write == WriteStatus.Idle) stack.add(Editor(route.id))
                             },
                             onDelete = { model.delete(route.id) },
-                            onComplete = if (event.id == plan.activeEventId) {
+                            onComplete = if (!event.completed) {
                                 { if (stack.last() == route) model.complete(event.id) }
                             } else null,
                         )

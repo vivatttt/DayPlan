@@ -8,7 +8,6 @@ import androidx.datastore.dataStore
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -68,16 +67,16 @@ internal class PlanRepository(
         }
     }
 
-    suspend fun complete(id: String, now: () -> LocalDateTime): Boolean {
+    suspend fun complete(id: String): Boolean {
         var completed = false
         store.updateData { current ->
             val file = current.forFirstUse()
-            // Check the clock and the latest persisted order inside the same transaction.
-            val moment = now()
-            val day = DaySchedule(moment.toLocalDate(), file.events)
-            if (day.activeEventId(moment) != id) return@updateData file
+            val index = file.events.indexOfFirst { it.id == id }
+            if (index < 0 || file.events[index].completed) return@updateData file
+            val events = file.events.toMutableList()
+            events[index] = events[index].copy(completed = true)
             completed = true
-            file.copy(events = file.events.map { if (it.id == id) it.copy(completed = true) else it })
+            file.copy(events = events)
         }
         return completed
     }

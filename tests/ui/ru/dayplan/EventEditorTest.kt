@@ -1,6 +1,8 @@
 package ru.dayplan
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -87,5 +90,31 @@ class EventEditorTest {
         compose.onNodeWithText("Удалить").performClick()
         compose.waitUntilExactlyOneExists(hasText("На этот день нет мест"), 5_000)
         marker.assertDoesNotExist()
+    }
+
+    @Test fun completeAVisitOnAnotherDayThenReopenItsCard() {
+        openEditorOnEmptyDay()
+        val title = "Поездка в крепость"
+        compose.onNodeWithContentDescription("Название события").performTextInput(title)
+        compose.onNodeWithContentDescription("Сохранить").performClick()
+        compose.waitUntilExactlyOneExists(hasContentDescription("Добавить событие"), 5_000)
+        compose.onNode(isSelected() and !hasContentDescription(", сегодня", substring = true)).assertIsDisplayed()
+        val active = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Активное событие")
+        compose.onNode(hasText(title) and active).assertDoesNotExist()
+        compose.onNodeWithText(title).performClick()
+        compose.onNodeWithText("Завершить").assertIsDisplayed().performClick()
+
+        val completed = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Завершено")
+        val completedRow = hasText(title) and completed
+        compose.waitUntilExactlyOneExists(completedRow, 5_000)
+        compose.onNode(completedRow).assertIsDisplayed().performClick()
+        compose.waitUntilExactlyOneExists(hasContentDescription("Удалить событие"), 5_000)
+        compose.onNodeWithText(title).assertIsDisplayed()
+        compose.onNodeWithText("Завершить").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Удалить событие").performClick()
+        compose.onNodeWithText("Удалить").performClick()
+        compose.waitUntilExactlyOneExists(hasText("Планов пока нет"), 5_000)
+        compose.onNodeWithText(title).assertDoesNotExist()
     }
 }

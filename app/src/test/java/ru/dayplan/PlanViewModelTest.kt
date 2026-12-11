@@ -51,20 +51,64 @@ class PlanViewModelTest {
         assertNull(ready().activeEventId)
     }
 
-    @Test fun aStaleTapAndAStorageFailureCannotReportSuccessOrFinishTheWrongVisit() = runTest {
+    @Test fun finishingPastOrFutureVisitsKeepsTheActiveVisitAndSkipsCompletedOnes() = runTest {
         val day = LocalDate.of(2027, 1, 2)
-        var now = day.atTime(9, 0)
-        val early = Event("early", day, "Кофе", LocalTime.of(9, 0))
-        val late = Event("late", day, "Обед", LocalTime.of(12, 0))
+        val early = Event("early", day, "Кофе", LocalTime.of(9, 0), LocalTime.of(9, 30))
+        val current = Event("current", day, "Музей", LocalTime.of(10, 0), LocalTime.NOON)
+        val future = Event("future", day, "Обед", LocalTime.of(13, 0))
+        val last = Event("last", day, "Прогулка", LocalTime.of(15, 0))
+        val events = listOf(early, current, future, last)
+        val model = PlanViewModel(PlanRepository(MemoryStore()) { events }, SavedStateHandle()) { day.atTime(11, 0) }
+        backgroundScope.launch { model.state.collect() }
+        fun ready() = model.state.value as PlanState.Ready
+        runCurrent()
+        assertEquals(current.id, ready().activeEventId)
+        for (event in listOf(early, future)) {
+            model.complete(event.id)
+            runCurrent()
+            assertEquals(WriteStatus.Completed, model.writeStatus.value)
+            assertEquals(event.copy(completed = true), ready().dayEvents.single { it.id == event.id })
+            assertEquals(current.id, ready().activeEventId)
+            model.acknowledge(WriteStatus.Completed)
+        }
+        model.complete(current.id)
+        runCurrent()
+        assertEquals(WriteStatus.Completed, model.writeStatus.value)
+        assertEquals(last.id, ready().activeEventId)
+    }
+
+    @Test fun yesterdayAndTomorrowAllowCompletionWithoutAnActiveVisit() = runTest {
+        val today = LocalDate.of(2027, 1, 1)
+        val yesterday = Event("yesterday", today.minusDays(1), "Выставка", LocalTime.NOON)
+        val tomorrow = Event("tomorrow", today.plusDays(1), "Театр", LocalTime.NOON)
+        val events = listOf(yesterday, tomorrow)
         val store = MemoryStore()
-        val model = PlanViewModel(PlanRepository(store) { listOf(early, late) }, SavedStateHandle()) { now }
+        val model = PlanViewModel(PlanRepository(store) { events }, SavedStateHandle()) { today.atTime(10, 0) }
+        backgroundScope.launch { model.state.collect() }
+        for (event in events) {
+            model.selectDay(event.date)
+            runCurrent()
+            assertNull((model.state.value as PlanState.Ready).activeEventId)
+            model.complete(event.id)
+            runCurrent()
+            val ready = model.state.value as PlanState.Ready
+            assertEquals(WriteStatus.Completed, model.writeStatus.value)
+            assertEquals(event.date, ready.date)
+            assertEquals(event.copy(completed = true), ready.dayEvents.single())
+            assertNull(ready.activeEventId)
+            model.acknowledge(WriteStatus.Completed)
+        }
+        assertEquals(events.map { it.copy(completed = true) }, store.data.value.events)
+    }
+
+    @Test fun failedCompletionCanBeRetriedAndDuplicateTapsNeverReportAnotherSuccess() = runTest {
+        val day = LocalDate.of(2027, 1, 2)
+        val early = Event("early", day, "Кофе", LocalTime.of(9, 0))
+        val late = Event("late", day, "Обед", LocalTime.NOON)
+        val store = MemoryStore()
+        val model = PlanViewModel(PlanRepository(store) { listOf(early, late) }, SavedStateHandle()) { day.atTime(9, 1) }
         backgroundScope.launch { model.state.collect() }
         runCurrent()
-        now = day.atTime(9, 1)
-        model.complete(early.id)
-        runCurrent()
-        assertEquals(WriteStatus.Idle, model.writeStatus.value)
-        assertEquals(listOf(early, late), store.data.value.events)
         store.failWrites = true
         model.complete(late.id)
         runCurrent()
@@ -78,6 +122,11 @@ class PlanViewModelTest {
         assertEquals(WriteStatus.Completed, model.writeStatus.value)
         assertEquals(listOf(early, late.copy(completed = true)), store.data.value.events)
         assertNull((model.state.value as PlanState.Ready).activeEventId)
+        model.acknowledge(WriteStatus.Completed)
+        model.complete(late.id)
+        runCurrent()
+        assertEquals(WriteStatus.Idle, model.writeStatus.value)
+        assertEquals(listOf(early, late.copy(completed = true)), store.data.value.events)
     }
 
     @Test fun failedSaveCanBeRetriedWithoutLosingTheOriginal() = runTest {
