@@ -21,6 +21,11 @@ android {
         debug { applicationIdSuffix = ".demo" }
     }
 
+    sourceSets {
+        getByName("test").kotlin.directories.add("../tests/unit")
+        getByName("androidTest").kotlin.directories.add("../tests/ui")
+    }
+
     // For sideloading a universal APK, compress the four copies of MapLibre.
     // Normal builds keep AGP's directly loadable, page-aligned native libraries.
     if (providers.gradleProperty("dayplan.compactApk").orNull == "true") {
@@ -55,4 +60,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }
